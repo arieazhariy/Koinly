@@ -2102,9 +2102,21 @@
       const wId = document.getElementById('pd-wal').value;
       const d = state.debts.find(x => x.id === dId);
       const w = state.wallets.find(x => x.id === wId);
-      if (d && w) {
+      if (d && w && amt > 0) {
+        const isDebt = d.kind === 'debt';
         d.paid += amt;
-        w.balance += (d.kind === 'debt' ? -amt : amt);
+        w.balance += (isDebt ? -amt : amt);
+        const defaultCatId = state.categories.find(c => c.type === (isDebt ? 'expense' : 'income'))?.id || '';
+        state.transactions.push({
+          id: uid(),
+          type: isDebt ? 'expense' : 'income',
+          amount: amt,
+          walletId: wId,
+          categoryId: defaultCatId,
+          toWalletId: '',
+          date: todayStr(),
+          note: `${isDebt ? 'Bayar Hutang' : 'Terima Piutang'}: ${d.title}`
+        });
       }
       saveState(); closeModal(); renderAll();
     }
