@@ -100,6 +100,16 @@
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 pb-28 lg:pb-6">
 
+  <!-- SPLASH SCREEN PEMBUKA APLIKASI -->
+  <div id="koinly-splash" class="fixed inset-0 z-[100] bg-gradient-to-br from-brand-600 via-brand-700 to-sky-600 dark:from-slate-950 dark:via-brand-950 dark:to-slate-900 flex flex-col items-center justify-center p-6 text-white transition-opacity duration-500">
+    <div id="splash-mascot-box" class="w-32 h-32 sm:w-40 sm:h-40 rounded-3xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-2xl overflow-hidden mb-5 animate-float"></div>
+    <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Koinly</h1>
+    <p id="splash-subtitle" class="text-xs sm:text-sm text-white/85 font-medium mt-1">Saya Mau Jadi Milyarder</p>
+    <div class="mt-6 w-36 h-1.5 rounded-full bg-white/20 overflow-hidden">
+      <div class="h-full bg-white rounded-full animate-pulse w-full"></div>
+    </div>
+  </div>
+
   <!-- LAYOUT UTAMA -->
   <div class="min-h-screen flex flex-col lg:flex-row">
 
@@ -469,7 +479,11 @@
       mascot: {
         type: 'penguin',
         name: 'Pipi si Pinguin',
-        customImage: ''
+        customImage: '',
+        customGifHappy: '',
+        customGifShocked: '',
+        customGifSplash: '',
+        enableSplash: true
       },
       wallets: [
         { id: 'w1', name: 'Bank BCA', type: 'Bank', brand: 'bca', balance: 0, color: '#005baa' },
@@ -510,6 +524,9 @@
         const merged = { ...cloneData(defaultState), ...parsed };
         merged.settings = { ...cloneData(defaultState.settings), ...(parsed.settings || {}) };
         merged.mascot = { ...cloneData(defaultState.mascot), ...(parsed.mascot || {}) };
+        if (merged.mascot.customImage && !merged.mascot.customGifHappy) {
+          merged.mascot.customGifHappy = merged.mascot.customImage;
+        }
         merged.account = { ...cloneData(defaultState.account), ...(parsed.account || {}) };
         if (merged.account.loggedIn && merged.account.name) {
           merged.settings.userName = merged.account.name;
@@ -583,10 +600,21 @@
       applyAppearance();
     }
 
-    // ==================== MASCOT SVG GENERATOR ====================
+    // ==================== MASCOT & GIF GENERATOR ====================
+    function resolveCustomGif(mood = 'happy') {
+      const m = state.mascot || {};
+      const primary = m.customGifHappy || m.customImage || '';
+      if (mood === 'splash') return m.customGifSplash || primary;
+      if (mood === 'shocked') return m.customGifShocked || primary;
+      return primary;
+    }
+
     function getMascotSVG(type, mood = 'happy', customImg = '') {
-      if (type === 'custom' && customImg) {
-        return `<img src="${customImg}" alt="Custom Avatar" class="w-full h-full object-cover rounded-2xl" />`;
+      if (type === 'custom') {
+        const src = resolveCustomGif(mood) || customImg;
+        if (src) {
+          return `<img src="${src}" alt="Maskot GIF" class="w-full h-full object-cover rounded-2xl" />`;
+        }
       }
 
       const isShocked = mood === 'shocked';
@@ -797,6 +825,7 @@
       state.activeTab = tabId;
       saveState();
       renderAll();
+    runSplashScreen();
     checkAccountPinLock();
     }
 
@@ -1764,43 +1793,107 @@
     }
 
     function openMascotModal() {
+      const m = state.mascot;
+      const primaryGif = m.customGifHappy || m.customImage || '';
+      const shockedGif = m.customGifShocked || '';
+      const splashGif = m.customGifSplash || '';
+
       const choices = [
-        { id: 'penguin', label: 'Pinguin Imut (Animasi)', desc: 'Berkedip, melambai & ekspresi dinamis' },
-        { id: 'cat', label: 'Kucing Koin', desc: 'Pembawa keberuntungan finansial' },
-        { id: 'rabbit', label: 'Kelinci Cerdas', desc: 'Lincah mengatur anggaran' },
-        { id: 'bear', label: 'Beruang Celengan', desc: 'Penjaga tabungan jangka panjang' },
-        { id: 'fox', label: 'Rubah Taktis', desc: 'Analis arus kas tajam' }
+        { id: 'custom', label: '🎞️ Maskot GIF Kustom (Bergerak)', desc: 'Pakai file .GIF / gambar animasi pilihanmu sendiri' },
+        { id: 'penguin', label: '🐧 Pinguin Bawaan', desc: 'Animasi vektor ringan bawaan aplikasi' },
+        { id: 'cat', label: '🐱 Kucing Koin', desc: 'Ikon pembawa keberuntungan finansial' },
+        { id: 'rabbit', label: '🐰 Kelinci Cerdas', desc: 'Ikon lincah mengatur anggaran' },
+        { id: 'bear', label: '🐻 Beruang Celengan', desc: 'Ikon penjaga tabungan jangka panjang' },
+        { id: 'fox', label: '🦊 Rubah Taktis', desc: 'Ikon analis arus kas tajam' }
       ];
+
+      const renderGifSlot = (slotKey, title, subtitle, currentVal, isRequired = false) => `
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
+          <div class="flex items-start justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-12 h-12 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
+                ${currentVal
+                  ? `<img src="${currentVal}" alt="${title}" class="w-full h-full object-cover" />`
+                  : `<span class="text-lg opacity-50">🎞️</span>`}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <p class="font-bold text-xs text-slate-900 dark:text-white truncate">${title}</p>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded ${isRequired ? 'bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-300 font-bold' : 'bg-slate-200/80 dark:bg-slate-700 text-slate-500 dark:text-slate-300'}">
+                    ${isRequired ? 'Utama' : 'Opsional'}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-snug mt-0.5">${subtitle}</p>
+              </div>
+            </div>
+            ${currentVal ? `<button type="button" onclick="clearMascotGifSlot('${slotKey}')" class="text-[11px] text-rose-500 hover:underline shrink-0">Hapus</button>` : ''}
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <label class="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-500 text-[11px] font-semibold cursor-pointer transition">
+              <span>📁 Upload File GIF</span>
+              <input type="file" accept="image/gif,image/webp,image/png,image/jpeg" onchange="uploadMascotGifSlot(event, '${slotKey}')" class="hidden" />
+            </label>
+            <input type="url" placeholder="Atau tempel URL .gif..." value="${currentVal && currentVal.startsWith('http') ? currentVal : ''}"
+              onchange="setMascotGifUrl('${slotKey}', this.value)"
+              class="px-2.5 py-1.5 rounded-xl text-[11px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-brand-500" />
+          </div>
+        </div>
+      `;
 
       showModal(`
         <div class="space-y-4">
-          <div class="flex justify-between items-center">
-            <h3 class="font-bold text-base">Pilih Maskot & Avatar Koinly</h3>
-            <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600">✕</button>
+          <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h3 class="font-bold text-base">🎞️ Maskot GIF & Animasi Pembuka</h3>
+              <p class="text-xs text-slate-400">Pasang GIF bergerak di layar pembuka & dashboard</p>
+            </div>
+            <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600 px-2">✕</button>
           </div>
+
           <div>
             <label class="text-xs font-semibold block mb-1">Nama Panggilan Maskot</label>
-            <input id="m-name" type="text" value="${state.mascot.name}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <input id="m-name" type="text" value="${m.name}" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
           </div>
-          <div class="grid grid-cols-1 gap-2">
-            ${choices.map(c => `
-              <button onclick="selectMascotPreset('${c.id}')" class="flex items-center justify-between p-3 rounded-2xl border text-left transition ${
-                state.mascot.type === c.id ? 'border-brand-600 bg-brand-50/60 dark:bg-brand-950/40' : 'border-slate-200 dark:border-slate-700'
-              }">
-                <div>
-                  <p class="font-bold text-xs sm:text-sm">${c.label}</p>
-                  <p class="text-[11px] text-slate-400">${c.desc}</p>
-                </div>
-                <span class="text-xs font-bold text-brand-600">${state.mascot.type === c.id ? 'Aktif ✓' : 'Pilih'}</span>
-              </button>
-            `).join('')}
+
+          <!-- SLOT UPLOAD GIF KUSTOM DENGAN VARIASI EKSPRESI -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800 dark:text-slate-200">Slot GIF Bergerak (Cukup isi Slot 1 saja sudah jalan)</span>
+              <button type="button" onclick="previewSplashScreen()" class="text-[11px] font-bold text-brand-600 dark:text-brand-400 hover:underline">▶ Tes Splash Screen</button>
+            </div>
+
+            ${renderGifSlot('customGifHappy', '1. GIF Utama (Hemat / Normal)', 'Dipakai di dashboard, sidebar & fallback otomatis jika slot 2/3 kosong.', primaryGif, true)}
+            ${renderGifSlot('customGifShocked', '2. GIF Waspada / Boros', 'Muncul otomatis saat pengeluaran bulan ini lebih besar dari pemasukan.', shockedGif, false)}
+            ${renderGifSlot('customGifSplash', '3. GIF Splash Screen Pembuka', 'Muncul saat aplikasi Koinly pertama kali dibuka.', splashGif, false)}
           </div>
-          <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
-            <label class="text-xs font-semibold block mb-1.5">Atau Upload Gambar Avatar Kustom (Bingkai Floating)</label>
-            <input type="file" accept="image/*" onchange="uploadCustomMascot(event)" class="text-xs w-full" />
+
+          <!-- TOGGLE SPLASH SCREEN -->
+          <label class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-brand-50/60 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900 cursor-pointer">
+            <div>
+              <p class="text-xs font-bold text-slate-900 dark:text-white">✨ Tampilkan Splash Screen Saat Buka Aplikasi</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Animasi maskot pembuka selama ±1,6 detik sebelum masuk dashboard</p>
+            </div>
+            <input type="checkbox" ${m.enableSplash !== false ? 'checked' : ''} onchange="toggleMascotSplash(this.checked)" class="w-4 h-4 accent-brand-600 rounded" />
+          </label>
+
+          <!-- PILIHAN KARAKTER LAIN -->
+          <div class="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <p class="text-xs font-bold text-slate-600 dark:text-slate-300">Mode Tampilan Maskot Aktif:</p>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${choices.map(c => `
+                <button type="button" onclick="selectMascotPreset('${c.id}')" class="p-2.5 rounded-xl border text-left transition ${
+                  m.type === c.id ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-950/50 font-bold' : 'border-slate-200 dark:border-slate-700'
+                }">
+                  <p class="text-xs truncate">${c.label}</p>
+                  <p class="text-[10px] text-slate-400 truncate">${c.desc}</p>
+                </button>
+              `).join('')}
+            </div>
           </div>
+
           <div class="flex justify-end gap-2 pt-2">
-            <button onclick="saveMascotName()" class="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 text-white">Simpan</button>
+            <button type="button" onclick="saveMascotName()" class="w-full py-2.5 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white">Simpan & Terapkan</button>
           </div>
         </div>
       `);
@@ -1813,6 +1906,11 @@
       openMascotModal();
     }
 
+    function toggleMascotSplash(enabled) {
+      state.mascot.enableSplash = enabled;
+      saveState();
+    }
+
     function saveMascotName() {
       const val = document.getElementById('m-name').value.trim();
       if (val) state.mascot.name = val;
@@ -1821,18 +1919,68 @@
       updateGlobalHeader();
     }
 
-    function uploadCustomMascot(e) {
+    function uploadMascotGifSlot(e, slotKey) {
       const file = e.target.files[0];
       if (!file) return;
+      if (file.size > 3.5 * 1024 * 1024) {
+        alert('Ukuran file GIF cukup besar (>3.5 MB). Disarankan pakai GIF di bawah 3 MB agar penyimpanan browser tetap ringan dan cepat.');
+      }
       const reader = new FileReader();
       reader.onload = () => {
         state.mascot.type = 'custom';
-        state.mascot.customImage = reader.result;
+        state.mascot[slotKey] = reader.result;
+        if (slotKey === 'customGifHappy') state.mascot.customImage = reader.result;
         saveState();
-        closeModal();
         updateGlobalHeader();
+        openMascotModal();
       };
       reader.readAsDataURL(file);
+    }
+
+    function setMascotGifUrl(slotKey, url) {
+      const clean = (url || '').trim();
+      if (!clean) return;
+      state.mascot.type = 'custom';
+      state.mascot[slotKey] = clean;
+      if (slotKey === 'customGifHappy') state.mascot.customImage = clean;
+      saveState();
+      updateGlobalHeader();
+      openMascotModal();
+    }
+
+    function clearMascotGifSlot(slotKey) {
+      state.mascot[slotKey] = '';
+      if (slotKey === 'customGifHappy') state.mascot.customImage = '';
+      saveState();
+      updateGlobalHeader();
+      openMascotModal();
+    }
+
+    function runSplashScreen(forceShow = false) {
+      const splash = document.getElementById('koinly-splash');
+      if (!splash) return;
+      if (!forceShow && state.mascot?.enableSplash === false) {
+        splash.classList.add('hidden');
+        return;
+      }
+      const box = document.getElementById('splash-mascot-box');
+      const sub = document.getElementById('splash-subtitle');
+      const s = getFinancialSummary();
+      const mood = s.isOverspending ? 'shocked' : 'splash';
+      if (box) box.innerHTML = getMascotSVG(state.mascot.type, mood, state.mascot.customImage);
+      const userName = (state.account?.loggedIn && state.account?.name) ? state.account.name : (state.settings?.userName || 'Calon Milyarder');
+      if (sub) sub.textContent = `Halo, ${userName} • Saya Mau Jadi Milyarder`;
+
+      splash.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+      setTimeout(() => {
+        splash.classList.add('opacity-0', 'pointer-events-none');
+        setTimeout(() => splash.classList.add('hidden'), 500);
+      }, 1600);
+    }
+
+    function previewSplashScreen() {
+      closeModal();
+      runSplashScreen(true);
     }
 
     // ==================== MODAL TRANSAKSI ====================
