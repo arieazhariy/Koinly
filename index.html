@@ -101,7 +101,7 @@
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 pb-28 lg:pb-6">
 
   <!-- SPLASH SCREEN PEMBUKA APLIKASI -->
-  <div id="koinly-splash" class="fixed inset-0 z-[100] bg-gradient-to-br from-brand-600 via-brand-700 to-sky-600 dark:from-slate-950 dark:via-brand-950 dark:to-slate-900 flex flex-col items-center justify-center p-6 text-white transition-opacity duration-500">
+  <div id="koinly-splash" onclick="hideSplashImmediately()" title="Ketuk untuk langsung masuk" class="fixed inset-0 z-[100] bg-gradient-to-br from-brand-600 via-brand-700 to-sky-600 dark:from-slate-950 dark:via-brand-950 dark:to-slate-900 flex flex-col items-center justify-center p-6 text-white transition-opacity duration-300 cursor-pointer">
     <div id="splash-mascot-box" class="w-32 h-32 sm:w-40 sm:h-40 rounded-3xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-2xl overflow-hidden mb-5 animate-float"></div>
     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Koinly</h1>
     <p id="splash-subtitle" class="text-xs sm:text-sm text-white/85 font-medium mt-1">Saya Mau Jadi Milyarder</p>
@@ -825,8 +825,6 @@
       state.activeTab = tabId;
       saveState();
       renderAll();
-    runSplashScreen();
-    checkAccountPinLock();
     }
 
     // ==================== GRAFIK INTERAKTIF ====================
@@ -1956,26 +1954,52 @@
       openMascotModal();
     }
 
+    let splashHideTimer = null;
+    let splashRemoveTimer = null;
+
+    function hideSplashImmediately() {
+      const splash = document.getElementById('koinly-splash');
+      if (!splash) return;
+      clearTimeout(splashHideTimer);
+      clearTimeout(splashRemoveTimer);
+      splash.classList.add('opacity-0', 'pointer-events-none');
+      splashRemoveTimer = setTimeout(() => splash.classList.add('hidden'), 350);
+    }
+
     function runSplashScreen(forceShow = false) {
       const splash = document.getElementById('koinly-splash');
       if (!splash) return;
+      clearTimeout(splashHideTimer);
+      clearTimeout(splashRemoveTimer);
+
       if (!forceShow && state.mascot?.enableSplash === false) {
-        splash.classList.add('hidden');
+        splash.classList.add('hidden', 'opacity-0', 'pointer-events-none');
         return;
       }
-      const box = document.getElementById('splash-mascot-box');
-      const sub = document.getElementById('splash-subtitle');
-      const s = getFinancialSummary();
-      const mood = s.isOverspending ? 'shocked' : 'splash';
-      if (box) box.innerHTML = getMascotSVG(state.mascot.type, mood, state.mascot.customImage);
-      const userName = (state.account?.loggedIn && state.account?.name) ? state.account.name : (state.settings?.userName || 'Calon Milyarder');
-      if (sub) sub.textContent = `Halo, ${userName} • Saya Mau Jadi Milyarder`;
+
+      try {
+        const box = document.getElementById('splash-mascot-box');
+        const sub = document.getElementById('splash-subtitle');
+        const s = getFinancialSummary();
+        const mood = s.isOverspending ? 'shocked' : 'splash';
+        if (box) {
+          box.innerHTML = getMascotSVG(state.mascot.type, mood, state.mascot.customImage);
+          box.querySelectorAll('img').forEach(img => {
+            img.addEventListener('error', () => {
+              img.replaceWith(document.createTextNode('🐧'));
+            }, { once: true });
+          });
+        }
+        const userName = (state.account?.loggedIn && state.account?.name) ? state.account.name : (state.settings?.userName || 'Calon Milyarder');
+        if (sub) sub.textContent = `Halo, ${userName} • Saya Mau Jadi Milyarder`;
+      } catch (err) {
+        // Fallback aman jika ada error render maskot
+      }
 
       splash.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
-      setTimeout(() => {
-        splash.classList.add('opacity-0', 'pointer-events-none');
-        setTimeout(() => splash.classList.add('hidden'), 500);
-      }, 1600);
+      splashHideTimer = setTimeout(() => {
+        hideSplashImmediately();
+      }, 1400);
     }
 
     function previewSplashScreen() {
@@ -2522,6 +2546,8 @@
     }
 
     renderAll();
+    runSplashScreen();
+    setTimeout(() => checkAccountPinLock(), 1450);
 
     // REGISTER SERVICE WORKER FOR PWA
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
