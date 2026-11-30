@@ -197,8 +197,8 @@
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2 mb-1">
                   <span id="friendly-greeting-text" class="text-sm sm:text-base font-extrabold text-white tracking-tight">Halo, Calon Milyarder! 👋</span>
-                  <button onclick="openSettingsModal()" class="text-[10px] px-2 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white font-medium transition" title="Ubah nama panggilan">
-                    ✏️ Ubah Nama
+                  <button id="hero-account-btn" onclick="openAccountModal()" class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white font-semibold transition" title="Kelola Akun Pengguna">
+                    👤 Akun
                   </button>
                 </div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-medium mb-1.5">
@@ -452,6 +452,12 @@
     const defaultState = {
       theme: 'light',
       activeTab: 'overview',
+      account: {
+        loggedIn: false,
+        name: 'Calon Milyarder',
+        email: '',
+        pin: ''
+      },
       settings: {
         userName: 'Calon Milyarder',
         accentColor: 'indigo',
@@ -504,6 +510,10 @@
         const merged = { ...cloneData(defaultState), ...parsed };
         merged.settings = { ...cloneData(defaultState.settings), ...(parsed.settings || {}) };
         merged.mascot = { ...cloneData(defaultState.mascot), ...(parsed.mascot || {}) };
+        merged.account = { ...cloneData(defaultState.account), ...(parsed.account || {}) };
+        if (merged.account.loggedIn && merged.account.name) {
+          merged.settings.userName = merged.account.name;
+        }
         return merged;
       } catch (e) {
         return cloneData(defaultState);
@@ -654,8 +664,13 @@
       document.getElementById('month-income-display').textContent = formatIDR(s.monthIncome);
       document.getElementById('month-expense-display').textContent = formatIDR(s.monthExpense);
 
-      const userName = state.settings?.userName || 'Calon Milyarder';
+      const acc = state.account || {};
+      const userName = (acc.loggedIn && acc.name) ? acc.name : (state.settings?.userName || 'Calon Milyarder');
       document.getElementById('friendly-greeting-text').textContent = `${getTimeGreeting()}, ${userName}! 👋`;
+      const accBtn = document.getElementById('hero-account-btn');
+      if (accBtn) {
+        accBtn.textContent = acc.loggedIn ? `👤 ${acc.name}` : '👤 Masuk / Buat Akun';
+      }
 
       const mood = s.isOverspending ? 'shocked' : 'happy';
       const svgHTML = getMascotSVG(state.mascot.type, mood, state.mascot.customImage);
@@ -782,6 +797,7 @@
       state.activeTab = tabId;
       saveState();
       renderAll();
+    checkAccountPinLock();
     }
 
     // ==================== GRAFIK INTERAKTIF ====================
@@ -1458,6 +1474,154 @@
       document.getElementById('modal-backdrop').classList.add('hidden');
     }
 
+
+    // ==================== FITUR AKUN PENGGUNA ====================
+    function openAccountModal() {
+      const acc = state.account || { loggedIn: false, name: 'Calon Milyarder', email: '', pin: '' };
+      if (acc.loggedIn) {
+        showModal(`
+          <div class="space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 class="font-bold text-base">👤 Profil Akun Aktif</h3>
+                <p class="text-xs text-slate-400">Beranda otomatis menyapa sesuai akun yang masuk</p>
+              </div>
+              <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-base px-2">✕</button>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200/70 dark:border-brand-800 flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-2xl bg-brand-600 text-white font-extrabold text-lg flex items-center justify-center shrink-0">
+                ${(acc.name || 'K').trim().charAt(0).toUpperCase()}
+              </div>
+              <div class="min-w-0">
+                <p class="font-extrabold text-sm text-slate-900 dark:text-white truncate">${acc.name}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${acc.email || 'Akun Lokal Perangkat'}</p>
+                <span class="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                  ${acc.pin ? '🔒 Terkunci PIN' : '✓ Terhubung di Beranda'}
+                </span>
+              </div>
+            </div>
+
+            <form onsubmit="updateAccountProfile(event)" class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold block mb-1">Nama Akun (Tampil di Sapaan Beranda)</label>
+                <input id="acc-edit-name" type="text" required value="${acc.name}" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="text-xs font-semibold block mb-1">Email (Opsional)</label>
+                  <input id="acc-edit-email" type="email" value="${acc.email || ''}" placeholder="nama@email.com" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold block mb-1">PIN 4-6 Digit (Opsional)</label>
+                  <input id="acc-edit-pin" type="password" inputmode="numeric" maxlength="6" value="${acc.pin || ''}" placeholder="Kosongkan jika tanpa PIN" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+                </div>
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white transition">Simpan Profil Akun</button>
+            </form>
+
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+              <button type="button" onclick="logoutAccount()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 hover:bg-rose-100">
+                Keluar dari Akun
+              </button>
+              <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800">Tutup</button>
+            </div>
+          </div>
+        `);
+      } else {
+        showModal(`
+          <div class="space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 class="font-bold text-base">👤 Masuk / Buat Akun Koinly</h3>
+                <p class="text-xs text-slate-400">Setelah masuk, beranda langsung menyapamu sesuai nama akun</p>
+              </div>
+              <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-base px-2">✕</button>
+            </div>
+
+            <form onsubmit="loginOrCreateAccount(event)" class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold block mb-1">Nama Lengkap / Panggilan *</label>
+                <input id="acc-name" type="text" required value="${acc.name && acc.name !== 'Calon Milyarder' ? acc.name : ''}" placeholder="Contoh: Raka Pratama" class="w-full px-3 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold block mb-1">Email (Opsional)</label>
+                <input id="acc-email" type="email" value="${acc.email || ''}" placeholder="Contoh: raka@email.com" class="w-full px-3 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="text-xs font-semibold block mb-1">PIN Kunci Aplikasi (Opsional, 4-6 Angka)</label>
+                <input id="acc-pin" type="password" inputmode="numeric" maxlength="6" placeholder="Misal: 1234 (kosongkan jika tidak perlu PIN)" class="w-full px-3 py-2.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white transition">
+                Masuk & Aktifkan Sapaan Akun
+              </button>
+            </form>
+          </div>
+        `);
+      }
+    }
+
+    function loginOrCreateAccount(e) {
+      e.preventDefault();
+      const name = document.getElementById('acc-name').value.trim();
+      const email = document.getElementById('acc-email').value.trim();
+      const pin = document.getElementById('acc-pin').value.trim();
+      if (!name) return;
+      state.account = { loggedIn: true, name, email, pin };
+      state.settings.userName = name;
+      saveState();
+      closeModal();
+      updateGlobalHeader();
+    }
+
+    function updateAccountProfile(e) {
+      e.preventDefault();
+      const name = document.getElementById('acc-edit-name').value.trim();
+      const email = document.getElementById('acc-edit-email').value.trim();
+      const pin = document.getElementById('acc-edit-pin').value.trim();
+      if (!name) return;
+      state.account = { ...state.account, loggedIn: true, name, email, pin };
+      state.settings.userName = name;
+      saveState();
+      closeModal();
+      updateGlobalHeader();
+    }
+
+    function logoutAccount() {
+      state.account.loggedIn = false;
+      saveState();
+      closeModal();
+      updateGlobalHeader();
+    }
+
+    function checkAccountPinLock() {
+      const acc = state.account;
+      if (!acc || !acc.loggedIn || !acc.pin) return;
+      showModal(`
+        <form onsubmit="verifyAccountPin(event)" class="space-y-4">
+          <div class="text-center space-y-1">
+            <div class="w-12 h-12 rounded-2xl bg-brand-100 dark:bg-brand-950 text-brand-600 dark:text-brand-400 font-extrabold text-xl flex items-center justify-center mx-auto">🔒</div>
+            <h3 class="font-bold text-base">Halo, ${acc.name}!</h3>
+            <p class="text-xs text-slate-400">Masukkan PIN akun untuk membuka Koinly</p>
+          </div>
+          <input id="unlock-pin-input" type="password" inputmode="numeric" maxlength="6" required autofocus placeholder="Masukkan PIN" class="w-full px-3 py-2.5 rounded-xl text-center text-base font-bold tracking-widest bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          <p id="pin-error-msg" class="text-xs text-rose-500 text-center hidden">PIN salah, coba lagi.</p>
+          <button type="submit" class="w-full py-2.5 rounded-xl text-sm font-bold bg-brand-600 text-white">Buka Aplikasi</button>
+        </form>
+      `);
+    }
+
+    function verifyAccountPin(e) {
+      e.preventDefault();
+      const input = document.getElementById('unlock-pin-input').value.trim();
+      if (input === state.account.pin) {
+        closeModal();
+      } else {
+        const err = document.getElementById('pin-error-msg');
+        if (err) err.classList.remove('hidden');
+      }
+    }
+
     function openSettingsModal() {
       const currentAccent = state.settings.accentColor || 'indigo';
       const currentFont = state.settings.fontSize || 'normal';
@@ -1474,15 +1638,15 @@
             <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-base px-2">✕</button>
           </div>
 
-          <!-- 0. Nama Panggilan Sapaan -->
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 dark:text-slate-200 block">👋 Nama Panggilan di Beranda</label>
-            <div class="flex gap-2">
-              <input id="setting-username" type="text" value="${userName}" placeholder="Masukkan nama panggilanmu..."
-                onchange="updateSetting('userName', this.value.trim() || 'Calon Milyarder')"
-                class="flex-1 px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-brand-500" />
-              <button type="button" onclick="updateSetting('userName', document.getElementById('setting-username').value.trim() || 'Calon Milyarder')" class="px-3 py-2 rounded-xl text-xs font-bold bg-brand-600 text-white">Simpan</button>
+          <!-- 0. Status Akun Pengguna -->
+          <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700">
+            <div>
+              <p class="text-xs font-bold">👤 Akun Pengguna</p>
+              <p class="text-[11px] text-slate-400">${state.account?.loggedIn ? `Masuk sebagai ${state.account.name}` : `Sapaan default: ${userName}`}</p>
             </div>
+            <button type="button" onclick="closeModal(); openAccountModal();" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-600 text-white">
+              ${state.account?.loggedIn ? 'Kelola Akun' : 'Masuk Akun'}
+            </button>
           </div>
 
           <!-- 1. Ukuran Font -->
